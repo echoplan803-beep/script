@@ -1,134 +1,53 @@
 
---[[
-    ECHO SPECTATE
-    Compact Premium Edition v2.0
-
-    RightShift = Hide / Show
-    Roblox LocalScript UI Prototype
-
-    Real remote spectator feeds and separate audio
-    require authorized server-side integration.
-]]
+-- ECHO SPECTATE v2.1
+-- Client-side spectator prototype
+-- Use in your own Roblox experience.
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Cleanup
-local previous = PlayerGui:FindFirstChild("EchoSpectate")
-if previous then previous:Destroy() end
+local oldGui = LocalPlayer.PlayerGui:FindFirstChild("EchoSpectate")
+if oldGui then oldGui:Destroy() end
 
 local selectedPlayer = nil
-local mini = false
-local split = false
-local gameMuted = false
-local originalVolume = SoundService.Volume
+local miniMode = false
+local hidden = false
 
-local Purple = Color3.fromRGB(132,103,224)
-local White = Color3.fromRGB(255,255,255)
-local Background = Color3.fromRGB(248,247,253)
-local TextColor = Color3.fromRGB(49,45,66)
-local Gray = Color3.fromRGB(140,137,155)
-
+-- GUI
 local gui = Instance.new("ScreenGui")
 gui.Name = "EchoSpectate"
 gui.ResetOnSpawn = false
-gui.DisplayOrder = 100
-gui.Parent = PlayerGui
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
-local function new(class, props, parent)
-    local obj = Instance.new(class)
-    for key,value in pairs(props) do
-        obj[key] = value
-    end
-    obj.Parent = parent
-    return obj
-end
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(290, 365)
+main.Position = UDim2.new(0.5, -145, 0.5, -182)
+main.BackgroundColor3 = Color3.fromRGB(245, 248, 255)
+main.BorderSizePixel = 0
+main.Parent = gui
 
-local function round(obj, radius)
-    new("UICorner", {
-        CornerRadius = UDim.new(0,radius)
-    },obj)
-end
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 15)
+corner.Parent = main
 
-local function outline(obj)
-    new("UIStroke", {
-        Color = Color3.fromRGB(230,225,244),
-        Thickness = 1,
-        Transparency = 0.15
-    },obj)
-end
-
--- Main Window
-local main = new("Frame", {
-    Name = "MainPanel",
-    Size = UDim2.fromOffset(290,350),
-    Position = UDim2.new(0.5,-145,0.5,-175),
-    BackgroundColor3 = Background,
-    BorderSizePixel = 0
-},gui)
-
-round(main,19)
-outline(main)
-
--- Header
-local header = new("Frame", {
-    Size = UDim2.new(1,0,0,58),
-    BackgroundColor3 = White,
-    BorderSizePixel = 0
-},main)
-round(header,19)
-
-new("TextLabel", {
-    Position = UDim2.fromOffset(14,8),
-    Size = UDim2.new(1,-90,0,25),
-    BackgroundTransparency = 1,
-    Text = "ECHO SPECTATE",
-    TextColor3 = TextColor,
-    Font = Enum.Font.GothamBold,
-    TextSize = 16,
-    TextXAlignment = Enum.TextXAlignment.Left
-},header)
-
-local status = new("TextLabel", {
-    Position = UDim2.fromOffset(15,33),
-    Size = UDim2.new(1,-90,0,15),
-    BackgroundTransparency = 1,
-    Text = "PREMIUM CONTROL",
-    TextColor3 = Gray,
-    Font = Enum.Font.Gotham,
-    TextSize = 9,
-    TextXAlignment = Enum.TextXAlignment.Left
-},header)
-
-local close = new("TextButton", {
-    Position = UDim2.new(1,-39,0,13),
-    Size = UDim2.fromOffset(26,26),
-    BackgroundColor3 = Color3.fromRGB(255,237,241),
-    Text = "×",
-    TextColor3 = Color3.fromRGB(220,80,110),
-    Font = Enum.Font.GothamBold,
-    TextSize = 19,
-    BorderSizePixel = 0
-},header)
-round(close,9)
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(190, 205, 230)
+stroke.Thickness = 1.3
+stroke.Parent = main
 
 -- Drag
-local dragging = false
-local dragStart
-local startPosition
+local dragging, dragStart, startPos
 
-header.InputBegan:Connect(function(input)
+main.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPosition = main.Position
+        startPos = main.Position
     end
 end)
 
@@ -139,10 +58,10 @@ UIS.InputChanged:Connect(function(input)
     ) then
         local delta = input.Position - dragStart
         main.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
         )
     end
 end)
@@ -154,225 +73,175 @@ UIS.InputEnded:Connect(function(input)
     end
 end)
 
--- Player Section
-local playerTitle = new("TextLabel", {
-    Position = UDim2.fromOffset(14,68),
-    Size = UDim2.new(1,-28,0,22),
-    BackgroundTransparency = 1,
-    Text = "AVAILABLE PLAYERS",
-    TextColor3 = TextColor,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11,
-    TextXAlignment = Enum.TextXAlignment.Left
-},main)
+local function makeButton(parent, text, y, height)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -20, 0, height or 34)
+    b.Position = UDim2.fromOffset(10, y)
+    b.BackgroundColor3 = Color3.fromRGB(225, 234, 250)
+    b.TextColor3 = Color3.fromRGB(35, 50, 80)
+    b.Text = text
+    b.TextSize = 13
+    b.Font = Enum.Font.GothamMedium
+    b.BorderSizePixel = 0
+    b.Parent = parent
 
-local playerCount = new("TextLabel", {
-    Position = UDim2.new(1,-75,0,68),
-    Size = UDim2.fromOffset(60,22),
-    BackgroundTransparency = 1,
-    Text = "0 ONLINE",
-    TextColor3 = Purple,
-    Font = Enum.Font.GothamBold,
-    TextSize = 9
-},main)
-
-local scroll = new("ScrollingFrame", {
-    Position = UDim2.fromOffset(12,96),
-    Size = UDim2.new(1,-24,1,-190),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 3,
-    ScrollBarImageColor3 = Purple,
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    CanvasSize = UDim2.new()
-},main)
-
-new("UIListLayout", {
-    Padding = UDim.new(0,7),
-    SortOrder = Enum.SortOrder.LayoutOrder
-},scroll)
-
-local function button(parent, label, position, size, callback, color)
-    local b = new("TextButton", {
-        Position = position,
-        Size = size,
-        BackgroundColor3 = color or Purple,
-        Text = label,
-        TextColor3 = White,
-        TextSize = 10,
-        Font = Enum.Font.GothamBold,
-        BorderSizePixel = 0,
-        AutoButtonColor = true
-    },parent)
-
-    round(b,9)
-
-    b.MouseButton1Click:Connect(callback)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = b
     return b
 end
 
--- Spectate
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -20, 0, 35)
+title.Position = UDim2.fromOffset(10, 5)
+title.BackgroundTransparency = 1
+title.Text = "ECHO SPECTATE"
+title.TextColor3 = Color3.fromRGB(35, 55, 95)
+title.TextSize = 19
+title.Font = Enum.Font.GothamBold
+title.Parent = main
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -20, 0, 22)
+status.Position = UDim2.fromOffset(10, 40)
+status.BackgroundTransparency = 1
+status.Text = "Status: Not spectating"
+status.TextColor3 = Color3.fromRGB(90, 110, 140)
+status.TextSize = 11
+status.Font = Enum.Font.Gotham
+status.Parent = main
+
+local listTitle = Instance.new("TextLabel")
+listTitle.Size = UDim2.new(1, -20, 0, 22)
+listTitle.Position = UDim2.fromOffset(10, 65)
+listTitle.BackgroundTransparency = 1
+listTitle.Text = "PLAYER LIST"
+listTitle.TextColor3 = Color3.fromRGB(65, 85, 120)
+listTitle.TextXAlignment = Enum.TextXAlignment.Left
+listTitle.Font = Enum.Font.GothamBold
+listTitle.TextSize = 11
+listTitle.Parent = main
+
+local list = Instance.new("ScrollingFrame")
+list.Position = UDim2.fromOffset(10, 90)
+list.Size = UDim2.new(1, -20, 0, 155)
+list.BackgroundColor3 = Color3.fromRGB(235, 241, 251)
+list.BorderSizePixel = 0
+list.ScrollBarThickness = 3
+list.CanvasSize = UDim2.new()
+list.Parent = main
+
+local listCorner = Instance.new("UICorner")
+listCorner.CornerRadius = UDim.new(0, 9)
+listCorner.Parent = list
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 5)
+layout.Parent = list
+
 local function stopSpectating()
     selectedPlayer = nil
-
     local character = LocalPlayer.Character
-    local humanoid = character and
-        character:FindFirstChildOfClass("Humanoid")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-    if humanoid then
+    Camera = workspace.CurrentCamera
+    if humanoid and Camera then
         Camera.CameraSubject = humanoid
     end
 
-    status.Text = "PREMIUM CONTROL"
+    status.Text = "Status: Not spectating"
 end
 
 local function spectate(player)
     if not player or player == LocalPlayer then return end
 
     local character = player.Character
-    local humanoid = character and
-        character:FindFirstChildOfClass("Humanoid")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-    if humanoid then
-        selectedPlayer = player
-        Camera.CameraSubject = humanoid
-        status.Text = "VIEW: " .. player.DisplayName
-    else
-        status.Text = "CHARACTER NOT AVAILABLE"
+    if not humanoid then
+        status.Text = "Status: Player character unavailable"
+        return
     end
+
+    Camera = workspace.CurrentCamera
+    if not Camera then return end
+
+    selectedPlayer = player
+    Camera.CameraSubject = humanoid
+    status.Text = "Viewing: " .. player.DisplayName
 end
 
--- Player Cards
 local function refreshPlayers()
-    for _,item in ipairs(scroll:GetChildren()) do
-        if item:IsA("Frame") then
-            item:Destroy()
+    for _, child in ipairs(list:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
         end
     end
 
-    local total = 0
-
-    for _,player in ipairs(Players:GetPlayers()) do
+    for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
-            total += 1
+            local button = Instance.new("TextButton")
+            button.Size = UDim2.new(1, -10, 0, 32)
+            button.BackgroundColor3 = Color3.fromRGB(250, 252, 255)
+            button.TextColor3 = Color3.fromRGB(40, 55, 85)
+            button.Text = player.DisplayName .. "  |  VIEW"
+            button.Font = Enum.Font.GothamMedium
+            button.TextSize = 12
+            button.BorderSizePixel = 0
+            button.Parent = list
 
-            local card = new("Frame", {
-                Size = UDim2.new(1,-5,0,49),
-                BackgroundColor3 = White,
-                BorderSizePixel = 0,
-                LayoutOrder = total
-            },scroll)
+            local c = Instance.new("UICorner")
+            c.CornerRadius = UDim.new(0, 7)
+            c.Parent = button
 
-            round(card,11)
-            outline(card)
-
-            new("TextLabel", {
-                Position = UDim2.fromOffset(10,5),
-                Size = UDim2.new(1,-85,0,19),
-                BackgroundTransparency = 1,
-                Text = player.DisplayName,
-                TextColor3 = TextColor,
-                Font = Enum.Font.GothamBold,
-                TextSize = 11,
-                TextXAlignment = Enum.TextXAlignment.Left
-            },card)
-
-            new("TextLabel", {
-                Position = UDim2.fromOffset(10,25),
-                Size = UDim2.new(1,-85,0,15),
-                BackgroundTransparency = 1,
-                Text = "@" .. player.Name,
-                TextColor3 = Gray,
-                Font = Enum.Font.Gotham,
-                TextSize = 9,
-                TextXAlignment = Enum.TextXAlignment.Left
-            },card)
-
-            button(card,"VIEW",
-                UDim2.new(1,-64,0.5,-12),
-                UDim2.fromOffset(54,24),
-                function()
-                    spectate(player)
-                end)
+            button.MouseButton1Click:Connect(function()
+                spectate(player)
+            end)
         end
     end
 
-    playerCount.Text = total .. " ONLINE"
+    task.wait()
+    list.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 5)
 end
 
--- Footer
-local footer = new("Frame", {
-    Position = UDim2.new(0,12,1,-86),
-    Size = UDim2.new(1,-24,0,76),
-    BackgroundTransparency = 1
-},main)
+local refresh = makeButton(main, "REFRESH PLAYERS", 255, 30)
+refresh.MouseButton1Click:Connect(refreshPlayers)
 
-button(footer,"STOP VIEW",
-    UDim2.fromOffset(0,0),
-    UDim2.new(0.48,0,0,29),
-    stopSpectating,
-    Color3.fromRGB(220,115,140))
+local stop = makeButton(main, "STOP SPECTATING", 290, 30)
+stop.MouseButton1Click:Connect(stopSpectating)
 
-button(footer,"REFRESH",
-    UDim2.new(0.52,0,0,0),
-    UDim2.new(0.48,0,0,29),
-    refreshPlayers)
+local mini = makeButton(main, "MINI VIEW", 325, 30)
+mini.MouseButton1Click:Connect(function()
+    miniMode = not miniMode
+    main.Size = miniMode
+        and UDim2.fromOffset(220, 75)
+        or UDim2.fromOffset(290, 365)
 
-local miniButton = button(footer,"MINI VIEW",
-    UDim2.fromOffset(0,36),
-    UDim2.new(0.48,0,0,29),
-    function()
-        mini = not mini
+    title.Visible = not miniMode
+    status.Visible = true
+    listTitle.Visible = not miniMode
+    list.Visible = not miniMode
+    refresh.Visible = not miniMode
+    stop.Visible = not miniMode
+    mini.Text = miniMode and "EXPAND PANEL" or "MINI VIEW"
+end)
 
-        scroll.Visible = not mini
-        playerTitle.Visible = not mini
-        playerCount.Visible = not mini
-        footer.Visible = not mini
+-- RightShift: Hide / Show
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        hidden = not hidden
+        main.Visible = not hidden
+    end
+end)
 
-        main.Size = mini
-            and UDim2.fromOffset(205,58)
-            or UDim2.fromOffset(290,350)
-
-        status.Text = mini
-            and "COMPACT MODE"
-            or "PREMIUM CONTROL"
-    end)
-
-button(footer,"FULL / SPLIT",
-    UDim2.new(0.52,0,0,36),
-    UDim2.new(0.48,0,0,29),
-    function()
-        split = not split
-
-        if split then
-            main.Size = UDim2.new(0.5,0,0.8,0)
-            main.Position = UDim2.new(0.5,0,0.1,0)
-            status.Text = "LAYOUT MODE"
-        else
-            main.Size = UDim2.fromOffset(290,350)
-            main.Position = UDim2.new(0.5,-145,0.5,-175)
-            status.Text = "PREMIUM CONTROL"
-        end
-    end)
-
--- Audio Control
-local audioButton = button(main,"GAME AUDIO: ON",
-    UDim2.new(0,12,1,-1),
-    UDim2.new(1,-24,0,0),
-    function()
-        gameMuted = not gameMuted
-        SoundService.Volume = gameMuted and 0 or originalVolume
-
-        audioButton.Text = gameMuted
-            and "GAME AUDIO: MUTED"
-            or "GAME AUDIO: ON"
-    end)
-
--- Keep audio control available in normal mode
-audioButton.Visible = false
-
--- Refresh events
-Players.PlayerAdded:Connect(refreshPlayers)
+-- Keep camera reference current
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    Camera = workspace.CurrentCamera
+    if selectedPlayer then
+        spectate(selectedPlayer)
+    end
+end)
 
 Players.PlayerRemoving:Connect(function(player)
     if selectedPlayer == player then
@@ -381,29 +250,12 @@ Players.PlayerRemoving:Connect(function(player)
     refreshPlayers()
 end)
 
-LocalPlayer.CharacterAdded:Connect(function(character)
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
     if not selectedPlayer then
-        local humanoid = character:WaitForChild("Humanoid",10)
-        if humanoid then
-            Camera.CameraSubject = humanoid
-        end
+        stopSpectating()
     end
-end)
-
--- Keyboard
-UIS.InputBegan:Connect(function(input, processed)
-    if not processed and input.KeyCode == Enum.KeyCode.RightShift then
-        main.Visible = not main.Visible
-    end
-end)
-
--- Cleanup
-close.MouseButton1Click:Connect(function()
-    stopSpectating()
-    SoundService.Volume = originalVolume
-    gui:Destroy()
 end)
 
 refreshPlayers()
-
-print("ECHO SPECTATE v2.0 loaded")
+print("ECHO SPECTATE v2.1 loaded")
