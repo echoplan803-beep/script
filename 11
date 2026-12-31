@@ -1,0 +1,93 @@
+-- ServerScriptService > Script (নাম: FishingServer)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local MAX_DISTANCE = 40   -- কত দূরের পানি থেকে মাছ নেওয়া যাবে
+local MAX_AMOUNT = 10     -- একবারে সর্বোচ্চ কয়টা
+local COOLDOWN = 3        -- সেকেন্ড
+
+-- নিজের ইচ্ছামতো মাছ যোগ করুন
+local FISH = {
+	{ name = "Puti",   rarity = "Common",    price = 5 },
+	{ name = "Rui",    rarity = "Uncommon",  price = 20 },
+	{ name = "Ilish",  rarity = "Rare",      price = 80 },
+	{ name = "Golden", rarity = "Legendary", price = 500 },
+}
+
+local fishByName = {}
+for _, fish in FISH do
+	fishByName[fish.name] = fish
+end
+
+local function makeRemote(name)
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = name
+	remote.Parent = ReplicatedStorage
+	return remote
+end
+
+local getFish = makeRemote("GetFish")
+local takeFish = makeRemote("TakeFish")
+local lastTake = {}
+
+-- সার্ভার নিজে যাচাই করে প্লেয়ার সত্যিই পানির দিকে তাক করছে কিনা
+local function isAimingAtWater(player, target)
+	if typeof(target) ~= "Vector3" then return false end
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then return false end
+
+	local offset = target - head.Position
+	if not (offset.Magnitude <= MAX_DISTANCE) then return false end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.IgnoreWater = false
+
+	local result = workspace:Raycast(head.Position, offset.Unit * MAX_DISTANCE, params)
+	return result ~= nil and result.Material == Enum.Material.Water
+end
+
+getFish.OnServerInvoke = function(player, target)
+	if not isAimingAtWater(player, target) then return nil end
+	return FISH
+end
+
+takeFish.OnServerInvoke = function(player, target, fishName, amount)
+	if type(fishName) ~= "string" or type(amount) ~= "number" then
+		return false, "ভুল তথ্য"
+	end
+	local fish = fishByName[fishName]
+	if not fish or amount % 1 ~= 0 or amount < 1 or amount > MAX_AMOUNT then
+		return false, "মাছ বা পরিমাণ ঠিক নেই"
+	end
+	if not isAimingAtWater(player, target) then
+		return false, "পানির দিকে তাকান"
+	end
+	if lastTake[player] and os.clock() - lastTake[player] < COOLDOWN then
+		return false, "একটু অপেক্ষা করুন"
+	end
+	lastTake[player] = os.clock()
+
+	local inventory = player:FindFirstChild("FishInventory")
+	if not inventory then
+		inventory = Instance.new("Folder")
+		inventory.Name = "FishInventory"
+		inventory.Parent = player
+	end
+
+	local count = inventory:FindFirstChild(fishName)
+	if not count then
+		count = Instance.new("IntValue")
+		count.Name = fishName
+		count.Parent = inventory
+	end
+	count.Value += amount
+
+	return true, fishName .. " x" .. amount .. " পেয়েছেন"
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastTake[player] = nil
+end)
