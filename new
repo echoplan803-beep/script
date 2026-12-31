@@ -1,0 +1,486 @@
+
+--[[
+    RODLESS FISHING - STANDALONE LOCAL
+    Version: 1.0
+    Client-side visual simulation
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
+
+local Player = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- CONFIGURATION
+
+local MAX_DISTANCE = 80
+local MAX_AMOUNT = 10
+
+local Fish = {
+    {Id="Carp",Name="Golden Carp",Area="Pond",Rarity="Common",Price=25},
+    {Id="Koi",Name="Royal Koi",Area="Pond",Rarity="Rare",Price=150},
+    {Id="Goldfish",Name="Golden Fish",Area="Pond",Rarity="Epic",Price=350},
+
+    {Id="Salmon",Name="Wild Salmon",Area="River",Rarity="Uncommon",Price=80},
+    {Id="Trout",Name="Rainbow Trout",Area="River",Rarity="Rare",Price=200},
+    {Id="Catfish",Name="Giant Catfish",Area="River",Rarity="Legendary",Price=700},
+
+    {Id="Tuna",Name="Bluefin Tuna",Area="Sea",Rarity="Rare",Price=300},
+    {Id="Shark",Name="Baby Shark",Area="Sea",Rarity="Epic",Price=800},
+    {Id="DragonFish",Name="Dragon Fish",Area="Sea",Rarity="Mythic",Price=2500}
+}
+
+local RarityColors = {
+    Common = Color3.fromRGB(180,180,180),
+    Uncommon = Color3.fromRGB(70,200,110),
+    Rare = Color3.fromRGB(60,140,255),
+    Epic = Color3.fromRGB(180,80,255),
+    Legendary = Color3.fromRGB(255,190,40),
+    Mythic = Color3.fromRGB(255,65,90)
+}
+
+-- LOCAL DATA
+
+local Inventory = {}
+local Coins = 0
+local SelectedFish = nil
+local SelectedAmount = 1
+local CurrentArea = nil
+local CurrentTarget = nil
+local Catching = false
+local ClosedManually = false
+
+-- GUI CREATION
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "RodlessFishing"
+Gui.ResetOnSpawn = false
+Gui.Parent = Player:WaitForChild("PlayerGui")
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0,550,0,420)
+Main.Position = UDim2.new(0.5,-275,0.5,-210)
+Main.BackgroundColor3 = Color3.fromRGB(20,25,38)
+Main.BorderSizePixel = 0
+Main.Visible = false
+Main.Parent = Gui
+
+Instance.new("UICorner",Main).CornerRadius = UDim.new(0,14)
+
+local Stroke = Instance.new("UIStroke",Main)
+Stroke.Color = Color3.fromRGB(70,145,220)
+Stroke.Thickness = 1.5
+
+local function Text(parent,content,size,pos,fontSize)
+    local obj = Instance.new("TextLabel")
+    obj.BackgroundTransparency = 1
+    obj.Text = content
+    obj.Size = size
+    obj.Position = pos
+    obj.TextColor3 = Color3.new(1,1,1)
+    obj.Font = Enum.Font.GothamBold
+    obj.TextSize = fontSize
+    obj.Parent = parent
+    return obj
+end
+
+local function Button(parent,content,size,pos,color)
+    local obj = Instance.new("TextButton")
+    obj.Text = content
+    obj.Size = size
+    obj.Position = pos
+    obj.BackgroundColor3 = color
+    obj.TextColor3 = Color3.new(1,1,1)
+    obj.Font = Enum.Font.GothamBold
+    obj.TextSize = 14
+    obj.BorderSizePixel = 0
+    obj.Parent = parent
+    Instance.new("UICorner",obj).CornerRadius = UDim.new(0,8)
+    return obj
+end
+
+Text(Main,"RODLESS FISHING",UDim2.new(0,350,0,40),UDim2.new(0,15,0,8),21)
+
+local AreaText = Text(Main,"AREA: NONE",UDim2.new(0,180,0,25),UDim2.new(0,20,0,48),13)
+
+local Close = Button(Main,"X",UDim2.new(0,35,0,35),UDim2.new(1,-45,0,10),Color3.fromRGB(180,50,60))
+
+local List = Instance.new("ScrollingFrame")
+List.Size = UDim2.new(0,240,0,270)
+List.Position = UDim2.new(0,15,0,85)
+List.BackgroundColor3 = Color3.fromRGB(30,38,54)
+List.BorderSizePixel = 0
+List.ScrollBarThickness = 5
+List.AutomaticCanvasSize = Enum.AutomaticSize.Y
+List.CanvasSize = UDim2.new()
+List.Parent = Main
+
+Instance.new("UICorner",List).CornerRadius = UDim.new(0,8)
+
+local Layout = Instance.new("UIListLayout",List)
+Layout.Padding = UDim.new(0,6)
+
+local Padding = Instance.new("UIPadding",List)
+Padding.PaddingTop = UDim.new(0,7)
+Padding.PaddingLeft = UDim.new(0,7)
+Padding.PaddingRight = UDim.new(0,7)
+
+local Preview = Instance.new("Frame")
+Preview.Size = UDim2.new(0,265,0,270)
+Preview.Position = UDim2.new(0,270,0,85)
+Preview.BackgroundColor3 = Color3.fromRGB(30,38,54)
+Preview.BorderSizePixel = 0
+Preview.Parent = Main
+
+Instance.new("UICorner",Preview).CornerRadius = UDim.new(0,8)
+
+local FishName = Text(Preview,"Select Fish",UDim2.new(1,0,0,40),UDim2.new(),20)
+local RarityText = Text(Preview,"RARITY",UDim2.new(1,0,0,25),UDim2.new(0,0,0,55),15)
+local PriceText = Text(Preview,"Price: 0",UDim2.new(1,0,0,25),UDim2.new(0,0,0,90),15)
+
+local AmountText = Text(Preview,"Amount: 1",UDim2.new(1,0,0,25),UDim2.new(0,0,0,135),15)
+
+local Minus = Button(Preview,"-",UDim2.new(0,40,0,30),UDim2.new(0,55,0,175),Color3.fromRGB(65,85,120))
+local Plus = Button(Preview,"+",UDim2.new(0,40,0,30),UDim2.new(1,-95,0,175),Color3.fromRGB(65,85,120))
+
+local InventoryText = Text(Main,"Inventory: 0 | Coins: 0",UDim2.new(0,250,0,25),UDim2.new(0,15,1,-45),12)
+
+local Best = Button(Main,"BEST FISH",UDim2.new(0,110,0,35),UDim2.new(0,270,1,-45),Color3.fromRGB(170,115,35))
+local Sell = Button(Main,"SELL ALL",UDim2.new(0,90,0,35),UDim2.new(0,385,1,-45),Color3.fromRGB(35,145,100))
+local Catch = Button(Main,"CATCH",UDim2.new(0,85,0,35),UDim2.new(1,-95,1,-45),Color3.fromRGB(40,115,205))
+
+-- NOTIFICATION
+
+local Notification = Instance.new("TextLabel")
+Notification.Size = UDim2.new(0,330,0,45)
+Notification.Position = UDim2.new(0.5,-165,0,50)
+Notification.BackgroundColor3 = Color3.fromRGB(35,125,85)
+Notification.TextColor3 = Color3.new(1,1,1)
+Notification.Font = Enum.Font.GothamBold
+Notification.TextSize = 14
+Notification.Visible = false
+Notification.Parent = Gui
+Instance.new("UICorner",Notification).CornerRadius = UDim.new(0,8)
+
+local NotifyToken = 0
+
+local function Notify(message,success)
+    NotifyToken += 1
+    local token = NotifyToken
+
+    Notification.Text = message
+    Notification.BackgroundColor3 = success
+        and Color3.fromRGB(35,125,85)
+        or Color3.fromRGB(165,55,65)
+
+    Notification.Visible = true
+
+    task.delay(3,function()
+        if NotifyToken == token then
+            Notification.Visible = false
+        end
+    end)
+end
+
+-- INVENTORY
+
+local function UpdateInventory()
+    local total = 0
+
+    for _,count in pairs(Inventory) do
+        total += count
+    end
+
+    InventoryText.Text = "Inventory: "..total.." | Coins: "..Coins
+end
+
+local function GetAreaFish(area)
+    local result = {}
+
+    for _,fish in ipairs(Fish) do
+        if fish.Area == area then
+            table.insert(result,fish)
+        end
+    end
+
+    table.sort(result,function(a,b)
+        return a.Price > b.Price
+    end)
+
+    return result
+end
+
+-- FISH SELECTION
+
+local function SelectFish(fish)
+    SelectedFish = fish
+
+    FishName.Text = fish.Name
+    RarityText.Text = fish.Rarity
+    RarityText.TextColor3 = RarityColors[fish.Rarity]
+    PriceText.Text = "Price: "..fish.Price.." Coins"
+end
+
+local function BuildList(area)
+    for _,child in ipairs(List:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    SelectedFish = nil
+
+    local fishList = GetAreaFish(area)
+
+    for index,fish in ipairs(fishList) do
+        local item = Button(
+            List,
+            fish.Name.." | "..fish.Price.." Coins",
+            UDim2.new(1,-5,0,42),
+            UDim2.new(),
+            Color3.fromRGB(42,50,70)
+        )
+
+        item.LayoutOrder = index
+
+        local outline = Instance.new("UIStroke",item)
+        outline.Color = RarityColors[fish.Rarity]
+
+        item.MouseButton1Click:Connect(function()
+            SelectFish(fish)
+        end)
+
+        if index == 1 then
+            SelectFish(fish)
+        end
+    end
+end
+
+-- OPEN MENU
+
+local function OpenMenu(area)
+    if CurrentArea ~= area then
+        CurrentArea = area
+        AreaText.Text = "AREA: "..string.upper(area)
+        BuildList(area)
+    end
+
+    Main.Visible = true
+end
+
+Close.MouseButton1Click:Connect(function()
+    Main.Visible = false
+    ClosedManually = true
+end)
+
+-- BEST FISH
+
+Best.MouseButton1Click:Connect(function()
+    local fishList = GetAreaFish(CurrentArea)
+
+    if fishList[1] then
+        SelectFish(fishList[1])
+        Notify("Best Fish Selected!",true)
+    end
+end)
+
+-- AMOUNT
+
+Minus.MouseButton1Click:Connect(function()
+    SelectedAmount = math.max(1,SelectedAmount-1)
+    AmountText.Text = "Amount: "..SelectedAmount
+end)
+
+Plus.MouseButton1Click:Connect(function()
+    SelectedAmount = math.min(MAX_AMOUNT,SelectedAmount+1)
+    AmountText.Text = "Amount: "..SelectedAmount
+end)
+
+-- SPLASH
+
+local function Splash(position)
+    local part = Instance.new("Part")
+    part.Size = Vector3.new(0.2,0.2,0.2)
+    part.Position = position
+    part.Anchored = true
+    part.CanCollide = false
+    part.Transparency = 1
+    part.Parent = workspace
+
+    local emitter = Instance.new("ParticleEmitter")
+    emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    emitter.Lifetime = NumberRange.new(0.4,0.8)
+    emitter.Speed = NumberRange.new(3,7)
+    emitter.SpreadAngle = Vector2.new(180,180)
+    emitter.Rate = 0
+    emitter.Parent = part
+    emitter:Emit(20)
+
+    Debris:AddItem(part,2)
+end
+
+-- CATCH
+
+Catch.MouseButton1Click:Connect(function()
+    if Catching then return end
+
+    if not SelectedFish then
+        Notify("Select a fish!",false)
+        return
+    end
+
+    if not CurrentTarget then
+        Notify("Look at water first!",false)
+        return
+    end
+
+    Catching = true
+    Catch.Text = "CATCHING..."
+
+    local fish = SelectedFish
+    local amount = SelectedAmount
+    local position = CurrentTarget
+
+    task.wait(1.2)
+
+    Inventory[fish.Id] = (Inventory[fish.Id] or 0) + amount
+
+    UpdateInventory()
+    Splash(position)
+
+    Notify("Caught "..amount.."x "..fish.Name.."!",true)
+
+    Catch.Text = "CATCH"
+    Catching = false
+end)
+
+-- SELL
+
+Sell.MouseButton1Click:Connect(function()
+    local total = 0
+    local count = 0
+
+    for id,amount in pairs(Inventory) do
+        for _,fish in ipairs(Fish) do
+            if fish.Id == id then
+                total += fish.Price*amount
+                count += amount
+                break
+            end
+        end
+    end
+
+    if count == 0 then
+        Notify("Inventory is empty!",false)
+        return
+    end
+
+    Coins += total
+    table.clear(Inventory)
+
+    UpdateInventory()
+    Notify("Sold "..count.." fish for "..total.." Coins!",true)
+end)
+
+-- WATER DETECTION
+
+local function DetectWater()
+    Camera = workspace.CurrentCamera
+
+    local origin = Camera.CFrame.Position
+    local direction = Camera.CFrame.LookVector*MAX_DISTANCE
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {Player.Character}
+    params.IgnoreWater = false
+
+    local result = workspace:Raycast(origin,direction,params)
+
+    if result
+        and result.Instance == workspace.Terrain
+        and result.Material == Enum.Material.Water then
+
+        return result.Position
+    end
+
+    return nil
+end
+
+local function DetectArea(position)
+    -- Automatic area classification for local simulation.
+    -- These names are only illustrative without developer-defined zones.
+    local zones = workspace:FindFirstChild("FishingZones")
+
+    if zones then
+        for _,zone in ipairs(zones:GetChildren()) do
+            if zone:IsA("BasePart") then
+                local p = zone.CFrame:PointToObjectSpace(position)
+                local h = zone.Size/2
+
+                if math.abs(p.X)<=h.X
+                    and math.abs(p.Y)<=h.Y
+                    and math.abs(p.Z)<=h.Z then
+
+                    if zone.Name == "Pond"
+                        or zone.Name == "River"
+                        or zone.Name == "Sea" then
+                        return zone.Name
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+-- MAIN LOOP
+
+task.spawn(function()
+    while task.wait(0.15) do
+        local position = DetectWater()
+
+        if position then
+            local area = DetectArea(position)
+
+            if area then
+                CurrentTarget = position
+
+                if not ClosedManually then
+                    OpenMenu(area)
+                end
+            else
+                CurrentTarget = nil
+            end
+        else
+            CurrentTarget = nil
+            ClosedManually = false
+        end
+    end
+end)
+
+-- RESPONSIVE UI
+
+local Scale = Instance.new("UIScale")
+Scale.Parent = Main
+
+local function UpdateScale()
+    local viewport = workspace.CurrentCamera.ViewportSize
+
+    Scale.Scale = math.min(
+        1,
+        viewport.X/580,
+        viewport.Y/450
+    )
+end
+
+UpdateScale()
+
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
+
+print("[Rodless Fishing] Loaded successfully!")
+print("[Rodless Fishing] Local simulation only.")
