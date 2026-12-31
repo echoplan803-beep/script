@@ -1,0 +1,85 @@
+-- StarterPlayer > StarterPlayerScripts > LocalScript (নাম: FishingClient)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local getFish = ReplicatedStorage:WaitForChild("GetFish")
+local takeFish = ReplicatedStorage:WaitForChild("TakeFish")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FishingGui"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(240, 300)
+frame.Position = UDim2.new(1, -260, 0.5, -150)
+frame.BackgroundColor3 = Color3.fromRGB(25, 35, 50)
+frame.Visible = false
+frame.Parent = gui
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 6)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = frame
+
+local function make(class, text, order)
+	local item = Instance.new(class)
+	item.Size = UDim2.new(1, 0, 0, 32)
+	item.LayoutOrder = order
+	item.Text = text
+	item.TextSize = 16
+	item.TextColor3 = Color3.new(1, 1, 1)
+	item.BackgroundColor3 = Color3.fromRGB(45, 65, 90)
+	item.Parent = frame
+	return item
+end
+
+local status = make("TextLabel", "মাছ বেছে নিন", 0)
+local amountBox = make("TextBox", "1", 100)
+
+local target = nil
+local built = false
+
+local function findWater()
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then return nil end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.IgnoreWater = false
+
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local result = workspace:Raycast(head.Position, look * 38, params)
+	if result and result.Material == Enum.Material.Water then
+		return result.Position
+	end
+	return nil
+end
+
+local function buildButtons(list)
+	table.sort(list, function(a, b) return a.price > b.price end) -- সেরা মাছ সবার উপরে
+	for i, fish in list do
+		local button = make("TextButton", fish.name .. " | " .. fish.rarity .. " | " .. fish.price, i)
+		button.Activated:Connect(function()
+			if not target then return end
+			local _, message = takeFish:InvokeServer(target, fish.name, tonumber(amountBox.Text) or 1)
+			status.Text = message
+		end)
+	end
+	built = true
+end
+
+while task.wait(0.3) do
+	local hit = findWater()
+	if hit then
+		target = hit
+		if not built then
+			local list = getFish:InvokeServer(hit)
+			if list then buildButtons(list) end
+		end
+	end
+	frame.Visible = hit ~= nil and built
+end
