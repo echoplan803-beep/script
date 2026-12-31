@@ -1,0 +1,204 @@
+
+--[[
+    FAST FISHING PANEL
+    Standalone Roblox Executor UI
+    Local interface only.
+    Does not bypass server inventory validation.
+]]
+
+if game.CoreGui:FindFirstChild("FastFishingPanel") then
+    game.CoreGui.FastFishingPanel:Destroy()
+end
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FastFishingPanel"
+gui.ResetOnSpawn = false
+gui.Parent = game.CoreGui
+
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.new(0, 330, 0, 390)
+main.Position = UDim2.new(0.5, -165, 0.5, -195)
+main.BackgroundColor3 = Color3.fromRGB(20, 24, 35)
+main.BorderSizePixel = 0
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+local function label(parent, text, size, pos, color)
+    local l = Instance.new("TextLabel", parent)
+    l.Size = size
+    l.Position = pos
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = color or Color3.new(1,1,1)
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 14
+    return l
+end
+
+local title = label(main, "FAST FISHING", UDim2.new(1,-50,0,40),
+    UDim2.new(0,15,0,5), Color3.fromRGB(80,210,255))
+title.TextSize = 19
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+local close = Instance.new("TextButton", main)
+close.Size = UDim2.new(0,32,0,30)
+close.Position = UDim2.new(1,-40,0,8)
+close.Text = "X"
+close.TextColor3 = Color3.new(1,1,1)
+close.BackgroundColor3 = Color3.fromRGB(180,55,65)
+Instance.new("UICorner", close).CornerRadius = UDim.new(0,7)
+close.MouseButton1Click:Connect(function()
+    gui:Destroy()
+end)
+
+label(main,"Select Fish",UDim2.new(1,-30,0,25),
+    UDim2.new(0,15,0,55),Color3.fromRGB(180,200,220)).TextXAlignment =
+    Enum.TextXAlignment.Left
+
+local fishNames = {
+    "Common Fish",
+    "Rare Fish",
+    "Epic Fish",
+    "Legendary Fish",
+    "Mythic Fish"
+}
+
+local selected = fishNames[1]
+local amount = 1
+local running = false
+
+local dropdown = Instance.new("TextButton",main)
+dropdown.Size = UDim2.new(1,-30,0,38)
+dropdown.Position = UDim2.new(0,15,0,82)
+dropdown.BackgroundColor3 = Color3.fromRGB(38,45,62)
+dropdown.TextColor3 = Color3.new(1,1,1)
+dropdown.Text = selected .. "  ▼"
+dropdown.Font = Enum.Font.Gotham
+dropdown.TextSize = 14
+Instance.new("UICorner",dropdown).CornerRadius = UDim.new(0,7)
+
+local list = Instance.new("Frame",main)
+list.Size = UDim2.new(1,-30,0,0)
+list.Position = UDim2.new(0,15,0,124)
+list.BackgroundColor3 = Color3.fromRGB(38,45,62)
+list.Visible = false
+list.ClipsDescendants = true
+Instance.new("UICorner",list).CornerRadius = UDim.new(0,7)
+
+local function refreshList()
+    list:ClearAllChildren()
+    for i,name in ipairs(fishNames) do
+        local b = Instance.new("TextButton",list)
+        b.Size = UDim2.new(1,0,0,34)
+        b.Position = UDim2.new(0,0,0,(i-1)*34)
+        b.BackgroundTransparency = 1
+        b.Text = name
+        b.TextColor3 = Color3.new(1,1,1)
+        b.Font = Enum.Font.Gotham
+        b.TextSize = 13
+        b.MouseButton1Click:Connect(function()
+            selected = name
+            dropdown.Text = name .. "  ▼"
+            list.Visible = false
+            list.Size = UDim2.new(1,-30,0,0)
+        end)
+    end
+end
+refreshList()
+
+dropdown.MouseButton1Click:Connect(function()
+    list.Visible = not list.Visible
+    list.Size = UDim2.new(1,-30,0,list.Visible and 170 or 0)
+end)
+
+label(main,"Amount (1 - 10)",UDim2.new(1,-30,0,25),
+    UDim2.new(0,15,0,135),Color3.fromRGB(180,200,220)).TextXAlignment =
+    Enum.TextXAlignment.Left
+
+local amountBox = Instance.new("TextBox",main)
+amountBox.Size = UDim2.new(1,-30,0,36)
+amountBox.Position = UDim2.new(0,15,0,162)
+amountBox.BackgroundColor3 = Color3.fromRGB(38,45,62)
+amountBox.TextColor3 = Color3.new(1,1,1)
+amountBox.Text = "1"
+amountBox.PlaceholderText = "Enter amount"
+amountBox.Font = Enum.Font.Gotham
+amountBox.TextSize = 14
+Instance.new("UICorner",amountBox).CornerRadius = UDim.new(0,7)
+
+amountBox.FocusLost:Connect(function()
+    amount = math.clamp(math.floor(tonumber(amountBox.Text) or 1),1,10)
+    amountBox.Text = tostring(amount)
+end)
+
+local function makeButton(text,y,color)
+    local b = Instance.new("TextButton",main)
+    b.Size = UDim2.new(1,-30,0,40)
+    b.Position = UDim2.new(0,15,0,y)
+    b.BackgroundColor3 = color
+    b.Text = text
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    Instance.new("UICorner",b).CornerRadius = UDim.new(0,8)
+    return b
+end
+
+local best = makeButton("★ BEST FISH",215,Color3.fromRGB(135,85,210))
+best.MouseButton1Click:Connect(function()
+    selected = fishNames[5]
+    dropdown.Text = selected .. "  ▼"
+end)
+
+local auto = makeButton("START AUTO CATCH",265,Color3.fromRGB(30,145,105))
+auto.MouseButton1Click:Connect(function()
+    running = not running
+    auto.Text = running and "STOP AUTO CATCH" or "START AUTO CATCH"
+    auto.BackgroundColor3 = running and
+        Color3.fromRGB(190,65,65) or Color3.fromRGB(30,145,105)
+end)
+
+local status = label(main,"Status: Ready",UDim2.new(1,-30,0,25),
+    UDim2.new(0,15,0,325),Color3.fromRGB(100,220,170))
+status.TextXAlignment = Enum.TextXAlignment.Left
+
+task.spawn(function()
+    while gui.Parent do
+        status.Text = running and
+            ("Status: Assistant ON | "..selected.." x"..amount)
+            or "Status: Ready"
+        task.wait(0.5)
+    end
+end)
+
+-- Drag panel
+local dragging, dragStart, startPos
+
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale,startPos.X.Offset+delta.X,
+            startPos.Y.Scale,startPos.Y.Offset+delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+print("Fast Fishing Panel Loaded!")
